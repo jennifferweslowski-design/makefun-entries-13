@@ -1,73 +1,86 @@
-"""Exact single-source shortest paths on a sparse directed graph.
+"""Shortest 4-directional path through a batch of grid mazes.
 
-Input:  N M Q, then M edges u v w (non-negative w), then Q queries s t.
-Output: one exact distance per query, or -1 when unreachable.
-
-Queries sharing a source share one Dijkstra run, and each run stops as
-soon as every target asked from that source has been settled.
+Reads T mazes from stdin (each: R C, then R rows over . # S E) and prints
+the minimum steps from S to E per maze, or -1 when unreachable. When
+stdin is empty and /input holds .in files, solves those into /output.
 """
 
+import os
 import sys
-from heapq import heappop, heappush
-
-INF = 1 << 62
 
 
-def solve() -> None:
-    data = sys.stdin.buffer.read().split()
-    if not data:
+def solve_batch(text):
+    lines = [ln.rstrip("\n") for ln in text.splitlines() if ln.strip() != ""]
+    if not lines:
+        return []
+    pos = 0
+    t = int(lines[pos].split()[0])
+    pos += 1
+    out = []
+    for _ in range(t):
+        if pos >= len(lines):
+            break
+        r, c = map(int, lines[pos].split()[:2])
+        pos += 1
+        rows = lines[pos:pos + r]
+        pos += r
+        out.append(str(shortest(rows, r, c)))
+    return out
+
+
+def shortest(rows, r, c):
+    grid = b"".join(row.encode()[:c].ljust(c, b"#") for row in rows)
+    start = grid.find(b"S")
+    goal = grid.find(b"E")
+    if start < 0 or goal < 0:
+        return -1
+    if start == goal:
+        return 0
+    seen = bytearray(r * c)
+    seen[start] = 1
+    queue = [start]
+    head = 0
+    dist = 0
+    wall = 35  # '#'
+    while head < len(queue):
+        dist += 1
+        level_end = len(queue)
+        while head < level_end:
+            cur = queue[head]
+            head += 1
+            row, col = divmod(cur, c)
+            cand = (
+                cur - c if row > 0 else -1,
+                cur + c if row + 1 < r else -1,
+                cur - 1 if col > 0 else -1,
+                cur + 1 if col + 1 < c else -1,
+            )
+            for nxt in cand:
+                if nxt < 0:
+                    continue
+                if not seen[nxt] and grid[nxt] != wall:
+                    if nxt == goal:
+                        return dist
+                    seen[nxt] = 1
+                    queue.append(nxt)
+    return -1
+
+
+def main():
+    text = sys.stdin.read()
+    if text.strip():
+        sys.stdout.write("\n".join(solve_batch(text)) + "\n")
         return
-    it = iter(data)
-    n = int(next(it))
-    m = int(next(it))
-    q = int(next(it))
-
-    graph = [[] for _ in range(n)]
-    for _ in range(m):
-        u = int(next(it))
-        v = int(next(it))
-        w = int(next(it))
-        if 0 <= u < n and 0 <= v < n:
-            graph[u].append((v, w))
-
-    queries = []
-    by_source = {}
-    for i in range(q):
-        s = int(next(it))
-        t = int(next(it))
-        queries.append((s, t))
-        by_source.setdefault(s, []).append(i)
-
-    answers = [-1] * q
-    for s, idxs in by_source.items():
-        if not 0 <= s < n:
-            continue
-        wanted = {queries[i][1] for i in idxs if 0 <= queries[i][1] < n}
-        if not wanted:
-            continue
-        dist = [INF] * n
-        dist[s] = 0
-        heap = [(0, s)]
-        settled = {}
-        while heap and len(settled) < len(wanted):
-            d, u = heappop(heap)
-            if d != dist[u]:
-                continue
-            if u in wanted:
-                settled[u] = d
-            for v, w in graph[u]:
-                nd = d + w
-                if nd < dist[v]:
-                    dist[v] = nd
-                    heappush(heap, (nd, v))
-        for i in idxs:
-            t = queries[i][1]
-            answers[i] = settled.get(t, -1)
-
-    sys.stdout.write("\n".join(map(str, answers)))
-    if answers:
-        sys.stdout.write("\n")
+    if os.path.isdir("/input"):
+        os.makedirs("/output", exist_ok=True)
+        for name in sorted(os.listdir("/input")):
+            if name.endswith(".in"):
+                with open(os.path.join("/input", name)) as fh:
+                    result = solve_batch(fh.read())
+                out_name = name[:-3] + ".out"
+                with open(os.path.join("/output", out_name), "w") as fh:
+                    fh.write("\n".join(result) + "\n")
 
 
 if __name__ == "__main__":
-    solve()
+    main()
